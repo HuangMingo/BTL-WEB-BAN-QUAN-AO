@@ -10,6 +10,7 @@ com\btl_web\controller\ClothingUpdateServlet.class
 com\btl_web\dao\OrderStoreDAO.class
 com\btl_web\controller\ShopServlet.class
 com\btl_web\controller\AddProductsServlet.class
+com\btl_web\dao\CartDAO.class
 com\btl_web\controller\AuthServlet.class
 com\btl_web\controller\ClothingPreviewServlet.class
 com\btl_web\dao\ProductDAO.class
@@ -17,6 +18,7 @@ com\btl_web\controller\CartServlet$CartItemView.class
 com\btl_web\controller\ClothingConfirmServlet.class
 com\btl_web\model\OrderStore$Order.class
 com\btl_web\model\DbSupport.class
+com\btl_web\controller\OrderReviewServlet.class
 com\btl_web\model\OrderStore.class
 com\btl_web\model\User.class
 com\btl_web\controller\ProductApiServlet.class
@@ -34,4 +36,5 @@ com\btl_web\dao\AddressDAO.class
 com\btl_web\controller\ClothingBackServlet.class
 com\btl_web\controller\ProfileServlet.class
 com\btl_web\dao\BusinessReportDAO$CompanySummary.class
+com\btl_web\model\BranchOwnerAccount.class
 com\btl_web\model\CartStore.class

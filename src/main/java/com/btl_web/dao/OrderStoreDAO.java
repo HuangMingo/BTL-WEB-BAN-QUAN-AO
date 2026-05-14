@@ -25,6 +25,7 @@ public class OrderStoreDAO {
     public static OrderStore.Order createOrder(
             ServletContext servletContext,
             User user,
+            String branchId,
             List<OrderLine> lines,
             BigDecimal subtotal,
             BigDecimal discountRate,
@@ -42,14 +43,38 @@ public class OrderStoreDAO {
                 + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         String insertOrderItemSql = "INSERT INTO order_items (order_id, product_id, product_name, quantity, unit_price, line_total) "
                 + "VALUES (?, ?, ?, ?, ?, ?)";
+        String checkStockSql = "SELECT COALESCE(stock_quantity, 0) AS stock_quantity "
+                + "FROM shop_product "
+            + "WHERE id = ? AND (branch_id = ? OR branch_id IS NULL) "
+                + "ORDER BY CASE WHEN branch_id = ? THEN 0 ELSE 1 END "
+                + "LIMIT 1";
 
         try (Connection connection = DbSupport.getConnection()) {
             connection.setAutoCommit(false);
             try {
+                String finalBranchId = branchId != null && !branchId.trim().isEmpty() ? branchId.trim() : defaultBranchId(user.getBranchId());
+
+                try (PreparedStatement stockStatement = connection.prepareStatement(checkStockSql)) {
+                    for (OrderStore.OrderLine line : lines) {
+                        stockStatement.setString(1, line.getProductId());
+                        stockStatement.setString(2, finalBranchId);
+                        stockStatement.setString(3, finalBranchId);
+                        try (ResultSet resultSet = stockStatement.executeQuery()) {
+                            if (!resultSet.next()) {
+                                throw new IllegalArgumentException("Sản phẩm " + line.getProductId() + " không tồn tại hoặc không thuộc chi nhánh đã chọn.");
+                            }
+                            int availableStock = resultSet.getInt("stock_quantity");
+                            if (line.getQuantity() > availableStock) {
+                                throw new IllegalArgumentException("Sản phẩm " + line.getProductId() + " không đủ số lượng tồn kho.");
+                            }
+                        }
+                    }
+                }
+
                 try (PreparedStatement orderStatement = connection.prepareStatement(insertOrderSql)) {
                     orderStatement.setString(1, orderId);
                     orderStatement.setString(2, user.getUsername());
-                    orderStatement.setString(3, defaultBranchId(user.getBranchId()));
+                    orderStatement.setString(3, finalBranchId);
                     orderStatement.setString(4, user.getFullName());
                     orderStatement.setString(5, user.getDefaultShippingAddressSummary());
                     orderStatement.setString(6, OrderStore.OrderStatus.CHO_XAC_NHAN.name());
@@ -76,8 +101,12 @@ public class OrderStoreDAO {
                 }
 
                 connection.commit();
-            } catch (SQLException ex) {
-                connection.rollback();
+            } catch (Exception ex) {
+                try {
+                    connection.rollback();
+                } catch (SQLException r) {
+                    // ignore rollback failure and propagate original
+                }
                 throw ex;
             } finally {
                 connection.setAutoCommit(true);
@@ -86,10 +115,11 @@ public class OrderStoreDAO {
             throw new IllegalStateException("Lỗi hệ thống: Không thể tạo đơn hàng.", e);
         }
 
+        String finalBranchId = branchId != null && !branchId.trim().isEmpty() ? branchId.trim() : defaultBranchId(user.getBranchId());
         return new OrderStore.Order(
                 orderId,
                 user.getUsername(),
-                defaultBranchId(user.getBranchId()),
+                finalBranchId,
                 user.getFullName(),
                 user.getDefaultShippingAddressSummary(),
                 createdAt,
@@ -236,6 +266,90 @@ public class OrderStoreDAO {
             return OrderStore.OrderStatus.valueOf(value);
         } catch (IllegalArgumentException e) {
             return OrderStore.OrderStatus.CHO_XAC_NHAN;
+        }
+    }
+
+    public static boolean updateStatusByBranch(
+            ServletContext servletContext,
+            String branchId,
+            String orderId,
+            OrderStore.OrderStatus fromStatus,
+            OrderStore.OrderStatus toStatus) {
+        String updateOrderSql = "UPDATE orders "
+                + "SET status = ?, updated_at = NOW() "
+                + "WHERE order_id = ? AND branch_id = ? AND status = ?";
+
+        try (Connection connection = DbSupport.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                int updatedRows;
+                try (PreparedStatement statement = connection.prepareStatement(updateOrderSql)) {
+                    statement.setString(1, toStatus.name());
+                    statement.setString(2, orderId);
+                    statement.setString(3, defaultBranchId(branchId));
+                    statement.setString(4, fromStatus.name());
+                    updatedRows = statement.executeUpdate();
+                }
+
+                if (updatedRows == 0) {
+                    connection.rollback();
+                    return false;
+                }
+
+                if (toStatus == OrderStore.OrderStatus.DA_GIAO) {
+                    ProductDAO.decreaseStockForDeliveredOrder(connection, orderId, defaultBranchId(branchId));
+                }
+
+                connection.commit();
+                return true;
+            } catch (Exception e) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackException) {
+                    // ignore rollback failure and propagate original error
+                }
+                throw new IllegalStateException("Lỗi hệ thống: Không thể cập nhật trạng thái đơn hàng.", e);
+            } finally {
+                connection.setAutoCommit(true);
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Lỗi hệ thống: Không thể cập nhật trạng thái đơn hàng.", e);
+        }
+    }
+
+    /**
+     * Update order status ensuring the order belongs to the given branch.
+     * Throws IllegalArgumentException if no row was updated (order not found or branch mismatch).
+     */
+    public static void updateStatusByBranch(ServletContext servletContext, String orderId, String branchId, OrderStore.OrderStatus status) {
+        String sql = "UPDATE orders SET status = ?, updated_at = NOW() WHERE order_id = ? AND branch_id = ?";
+        try (Connection connection = DbSupport.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, status == null ? OrderStore.OrderStatus.CHO_XAC_NHAN.name() : status.name());
+            statement.setString(2, orderId);
+            statement.setString(3, branchId);
+            int updated = statement.executeUpdate();
+            if (updated == 0) {
+                throw new IllegalArgumentException("Không thể cập nhật trạng thái: đơn hàng không tồn tại hoặc không thuộc chi nhánh.");
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Lỗi hệ thống: Không thể cập nhật trạng thái đơn hàng.", e);
+        }
+    }
+
+    public static String findUsernameByOrderId(ServletContext servletContext, String orderId) {
+        String sql = "SELECT username FROM orders WHERE order_id = ?";
+        try (Connection connection = DbSupport.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, orderId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (!resultSet.next()) {
+                    return null;
+                }
+                return resultSet.getString("username");
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Lỗi hệ thống: Không thể tìm người đặt hàng.", e);
         }
     }
 }

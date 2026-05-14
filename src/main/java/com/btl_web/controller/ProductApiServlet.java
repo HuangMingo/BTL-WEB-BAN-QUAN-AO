@@ -21,8 +21,11 @@ public class ProductApiServlet extends HttpServlet {
             throws ServletException, IOException {
         HttpSession session = request.getSession();
         User currentUser = (User) session.getAttribute("currentUser");
+
+        response.setCharacterEncoding("UTF-8");
         
         if (!userDAO.isAdmin(currentUser)) {
+            response.setContentType("application/json; charset=UTF-8");
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             response.getWriter().write("{\"error\": \"Unauthorized\"}");
             return;
@@ -30,6 +33,7 @@ public class ProductApiServlet extends HttpServlet {
 
         String productCode = request.getParameter("code");
         if (productCode == null || productCode.isEmpty()) {
+            response.setContentType("application/json; charset=UTF-8");
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             response.getWriter().write("{\"error\": \"Missing product code\"}");
             return;
@@ -37,12 +41,13 @@ public class ProductApiServlet extends HttpServlet {
 
         ClothingStore.ClothingItem product = ClothingStore.findByCode(productCode);
         if (product == null) {
+            response.setContentType("application/json; charset=UTF-8");
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
             response.getWriter().write("{\"error\": \"Product not found\"}");
             return;
         }
 
-        response.setContentType("application/json");
+        response.setContentType("application/json; charset=UTF-8");
         PrintWriter out = response.getWriter();
         out.print("{");
         out.print("\"productCode\": \"" + escapeJson(product.getProductCode()) + "\",");

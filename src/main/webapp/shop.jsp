@@ -47,9 +47,15 @@
     Integer cartCountObj = (Integer) request.getAttribute("cartCount");
     int cartCount = cartCountObj == null ? 0 : cartCountObj;
 
+    String branch = (String) request.getAttribute("branch");
+    if (branch == null) {
+        branch = "";
+    }
+
     String querySuffix = "&group=" + java.net.URLEncoder.encode(group, java.nio.charset.StandardCharsets.UTF_8)
             + "&segment=" + java.net.URLEncoder.encode(segment, java.nio.charset.StandardCharsets.UTF_8)
-            + "&q=" + java.net.URLEncoder.encode(q, java.nio.charset.StandardCharsets.UTF_8);
+            + "&q=" + java.net.URLEncoder.encode(q, java.nio.charset.StandardCharsets.UTF_8)
+            + "&branch=" + java.net.URLEncoder.encode(branch, java.nio.charset.StandardCharsets.UTF_8);
 %>
 <!DOCTYPE html>
 <html>
@@ -447,9 +453,7 @@
                 <a class="link-btn" href="<%= request.getContextPath()%>/cart">Giỏ hàng(<%= cartCount%>)</a>
                 <a class="link-btn" href="<%= request.getContextPath()%>/orders">Đơn hàng</a>
                 <% if (currentUser.isCompanyOwner()) {%>
-                <a class="link-btn" href="<%= request.getContextPath()%>/admin-contact">Yêu cầu</a>
                 <% } else {%>
-                <a class="link-btn" href="<%= request.getContextPath()%>/admin-contact">Liên hệ admin</a>
                 <% }%>
                 <a class="link-btn logout" href="<%= request.getContextPath()%>/auth/logout">Đăng xuất</a>
                 <% } %>
@@ -478,7 +482,22 @@
                     <label for="segment">Nhóm chi tiết</label>
                     <select id="segment" name="segment"></select>
                 </div>
-
+                <div class="field">
+                    <label for="branch">Chi nhánh</label>
+                    <%
+                        @SuppressWarnings("unchecked")
+                        java.util.List<com.btl_web.dao.BusinessReportDAO.BranchStat> branchStats = (java.util.List<com.btl_web.dao.BusinessReportDAO.BranchStat>) request.getAttribute("branchStats");
+                        if (branchStats == null) {
+                            branchStats = java.util.Collections.emptyList();
+                        }
+                    %>
+                    <select id="branch" name="branch">
+                        <option value="" <%= "".equals(branch) ? "selected" : ""%>>Chọn chi nhánh</option>
+                        <% for (com.btl_web.dao.BusinessReportDAO.BranchStat b : branchStats) { %>
+                            <option value="<%= b.getBranchId() %>" <%= (b.getBranchId() != null && b.getBranchId().equals(branch)) ? "selected" : "" %>><%= b.getBranchName() %></option>
+                        <% } %>
+                    </select>
+                </div>
                 <div class="actions">
                     <button class="btn btn-primary" type="submit">Áp dụng</button>
                     <a class="link-btn" href="<%= request.getContextPath()%>/shop">Xóa lọc</a>
@@ -541,6 +560,7 @@
                         <% } else {%>
                         <form action="<%= request.getContextPath()%>/cart/add" method="post">
                             <input type="hidden" name="productId" value="<%= product.getId()%>">
+                            <input type="hidden" name="branch" value="<%= branch%>">
                             <div class="buy-row">
                                 <input type="number" name="quantity" min="1" value="1">
                                 <button type="submit">Thêm vào giỏ</button>

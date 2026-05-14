@@ -19,6 +19,8 @@ public class ClothingUpdateServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
+        request.setCharacterEncoding("UTF-8");
+
         HttpSession session = request.getSession();
         User currentUser = (User) session.getAttribute("currentUser");
         
@@ -37,7 +39,7 @@ public class ClothingUpdateServlet extends HttpServlet {
         String stockStr = request.getParameter("stockQuantity");
 
         if (productCode == null || productCode.isEmpty() || name == null || name.isEmpty()) {
-            session.setAttribute("formError", "Required fields are missing");
+            session.setAttribute("formError", "Các trường bắt buộc đang trống");
             response.sendRedirect(request.getContextPath() + "/addproducts");
             return;
         }
@@ -46,9 +48,19 @@ public class ClothingUpdateServlet extends HttpServlet {
             BigDecimal price = new BigDecimal(priceStr);
             int stock = Integer.parseInt(stockStr);
             ClothingStore.update(productCode, name, category, size, color, price, stock);
-            session.setAttribute("successMessage", "Product updated successfully");
+            session.setAttribute("successMessage", "Cập nhật sản phẩm thành công");
+        } catch (NumberFormatException e) {
+            session.setAttribute("formError", "Giá và số lượng phải là số hợp lệ");
+            response.sendRedirect(request.getContextPath() + "/addproducts");
+            return;
+        } catch (IllegalStateException e) {
+            session.setAttribute("formError", "Lỗi kết nối CSDL: " + e.getMessage());
+            response.sendRedirect(request.getContextPath() + "/addproducts");
+            return;
         } catch (Exception e) {
-            session.setAttribute("formError", "Error updating product: " + e.getMessage());
+            session.setAttribute("formError", "Lỗi cập nhật sản phẩm: " + e.getMessage());
+            response.sendRedirect(request.getContextPath() + "/addproducts");
+            return;
         }
 
         response.sendRedirect(request.getContextPath() + "/addproducts");

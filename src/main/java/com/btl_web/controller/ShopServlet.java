@@ -1,6 +1,7 @@
 package com.btl_web.controller;
 
 import com.btl_web.dao.ProductDAO;
+import com.btl_web.dao.BusinessReportDAO;
 import com.btl_web.model.CartStore;
 import com.btl_web.model.Product;
 import com.btl_web.model.User;
@@ -29,22 +30,40 @@ public class ShopServlet extends HttpServlet {
         String keyword = normalizeOrDefault(request.getParameter("q"), "");
         int page = parsePage(request.getParameter("page"));
 
+        HttpSession session = request.getSession();
+        String branchParam = request.getParameter("branch");
+        String branch = normalizeOrDefault(branchParam, "");
+        if (branchParam != null) {
+            if (branch.isEmpty()) {
+                session.removeAttribute("selectedBranchId");
+            } else {
+                session.setAttribute("selectedBranchId", branch);
+            }
+        } else {
+            String rememberedBranch = (String) session.getAttribute("selectedBranchId");
+            if (branch.isEmpty() && rememberedBranch != null) {
+                branch = rememberedBranch;
+            }
+        }
+
         segment = sanitizeSegmentByGroup(group, segment);
 
         // Danh sach ket qua sau khi loc theo group, segment va tu khoa tim kiem.
         List<Product> filtered = new ArrayList<>();
         try {
-            for (Product product : productDAO.all(getServletContext())) {
-                if (!matchesGroup(product, group)) {
-                    continue;
+            if (!branch.isEmpty()) {
+                for (Product product : productDAO.findByBranch(getServletContext(), branch)) {
+                    if (!matchesGroup(product, group)) {
+                        continue;
+                    }
+                    if (!matchesSegment(product, segment)) {
+                        continue;
+                    }
+                    if (!matchesKeyword(product, keyword)) {
+                        continue;
+                    }
+                    filtered.add(product);
                 }
-                if (!matchesSegment(product, segment)) {
-                    continue;
-                }
-                if (!matchesKeyword(product, keyword)) {
-                    continue;
-                }
-                filtered.add(product);
             }
         } catch (SQLException ex) {
             System.getLogger(ShopServlet.class.getName()).log(
@@ -74,11 +93,13 @@ public class ShopServlet extends HttpServlet {
         request.setAttribute("group", group);
         request.setAttribute("segment", segment);
         request.setAttribute("q", keyword);
+        request.setAttribute("branch", branch);
+        request.setAttribute("branchMissing", branch.isEmpty());
+        request.setAttribute("branchStats", BusinessReportDAO.branchStats(getServletContext()));
         request.setAttribute("page", page);
         request.setAttribute("totalPages", totalPages);
         request.setAttribute("totalItems", totalItems);
 
-        HttpSession session = request.getSession(false);
         if (session != null) {
             User currentUser = (User) session.getAttribute("currentUser");
             if (currentUser != null) {

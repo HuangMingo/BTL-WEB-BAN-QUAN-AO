@@ -675,17 +675,7 @@
 
         document.getElementById('productForm').addEventListener('submit', function(e) {
             e.preventDefault();
-            const formData = new FormData(this);
-            fetch(this.action, {
-                method: 'POST',
-                body: formData
-            }).then(r => {
-                if (r.ok) {
-                    location.reload();
-                } else {
-                    alert('Lỗi: ' + r.statusText);
-                }
-            }).catch(e => alert('Lỗi: ' + e.message));
+            this.submit();
         });
     </script>
 </body>

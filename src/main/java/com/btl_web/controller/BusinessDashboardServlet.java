@@ -39,6 +39,69 @@ public class BusinessDashboardServlet extends HttpServlet {
         }
 
         session.setAttribute("currentUser", latestUser);
+
+        // Xử lý cập nhật trạng thái đơn hàng cho chi nhánh (confirm/ship/deliver)
+        String orderId = normalize(request.getParameter("orderId"));
+        String action = normalize(request.getParameter("action"));
+        if (!orderId.isEmpty() && !action.isEmpty()) {
+            if (!userDAO.isBranchOwner(latestUser)) {
+                session.setAttribute("branchDashboardError", "Chỉ chủ chi nhánh mới được phép cập nhật trạng thái đơn hàng.");
+            } else {
+                BusinessReportDAO.BranchStat branchStat = BusinessReportDAO.branchStatByOwner(
+                        getServletContext(),
+                        latestUser.getUsername());
+                if (branchStat != null) {
+                    OrderStore.OrderStatus fromStatus;
+                    OrderStore.OrderStatus toStatus;
+                    String successMessage;
+                    switch (action) {
+                        case "confirm":
+                            fromStatus = OrderStore.OrderStatus.CHO_XAC_NHAN;
+                            toStatus = OrderStore.OrderStatus.DA_XAC_NHAN;
+                            successMessage = "Đã xác nhận đơn hàng thành công.";
+                            break;
+                        case "ship":
+                            fromStatus = OrderStore.OrderStatus.DA_XAC_NHAN;
+                            toStatus = OrderStore.OrderStatus.DANG_GIAO;
+                            successMessage = "Đơn hàng đã được chuyển sang trạng thái đang giao.";
+                            break;
+                        case "deliver":
+                            fromStatus = OrderStore.OrderStatus.DANG_GIAO;
+                            toStatus = OrderStore.OrderStatus.DA_GIAO;
+                            successMessage = "Đã cập nhật đơn hàng giao thành công.";
+                            break;
+                        default:
+                            session.setAttribute("branchDashboardError", "Thao tác cập nhật trạng thái không hợp lệ.");
+                            response.sendRedirect(request.getContextPath() + "/branch/dashboard");
+                            return;
+                    }
+
+                    boolean updated = OrderStoreDAO.updateStatusByBranch(
+                            getServletContext(),
+                            branchStat.getBranchId(),
+                            orderId,
+                            fromStatus,
+                            toStatus);
+                    if (updated) {
+                        if (toStatus == OrderStore.OrderStatus.DA_GIAO) {
+                            String customerUsername = OrderStoreDAO.findUsernameByOrderId(getServletContext(), orderId);
+                            if (customerUsername != null) {
+                                UserDAO.refreshMembership(getServletContext(), customerUsername);
+                            }
+                            session.setAttribute("branchDashboardSuccess", "Đã giao hàng thành công. Doanh số, tồn kho và hạng thành viên đã được tính lại.");
+                        } else {
+                            session.setAttribute("branchDashboardSuccess", successMessage);
+                        }
+                    } else {
+                        session.setAttribute("branchDashboardError", "Không thể cập nhật đơn hàng. Vui lòng tải lại danh sách và thử lại.");
+                    }
+                }
+            }
+            response.sendRedirect(request.getContextPath() + "/branch/dashboard");
+            return;
+        }
+
+        // Xử lý tạo tài khoản chủ chi nhánh cho công ty
         if (!userDAO.isCompanyOwner(latestUser) || !"/company/dashboard".equals(request.getServletPath())) {
             response.sendRedirect(request.getContextPath() + "/shop");
             return;

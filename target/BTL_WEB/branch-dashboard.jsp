@@ -12,6 +12,10 @@
 
     BusinessReportDAO.BranchStat stat = (BusinessReportDAO.BranchStat) request.getAttribute("branchStat");
     String branchError = (String) request.getAttribute("branchError");
+    String branchSuccess = (String) session.getAttribute("branchDashboardSuccess");
+    String branchErrorMsg = (String) session.getAttribute("branchDashboardError");
+    session.removeAttribute("branchDashboardSuccess");
+    session.removeAttribute("branchDashboardError");
     @SuppressWarnings("unchecked")
     List<OrderStore.Order> orders = (List<OrderStore.Order>) request.getAttribute("orders");
     if (orders == null) {
@@ -83,7 +87,57 @@
         table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #dbe4de; border-radius: 14px; overflow: hidden; }
         th, td { padding: 10px; border-bottom: 1px solid #e7eee9; text-align: left; }
         th { background: #f3f7f5; font-size: 0.82rem; }
-        .err { padding: 12px; border-radius: 10px; background: #fff1ef; border: 1px solid #f2c8c2; color: #9e2a1d; }
+        .err { padding: 12px; border-radius: 10px; background: #fff1ef; border: 1px solid #f2c8c2; color: #9e2a1d; margin-bottom: 12px; }
+        .ok { padding: 12px; border-radius: 10px; background: #d4edda; border: 1px solid #c3e6cb; color: #155724; margin-bottom: 12px; }
+        .status-badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        .status-cho-xac-nhan { background: #fff3cd; color: #856404; }
+        .status-da-xac-nhan { background: #d1ecf1; color: #0c5460; }
+        .status-dang-giao { background: #cce5ff; color: #004085; }
+        .status-da-giao { background: #d4edda; color: #155724; }
+        .status-da-huy { background: #f8d7da; color: #721c24; }
+        .status-da-tra-hang { background: #e2e3e5; color: #383d41; }
+        .action-btn {
+            padding: 6px 10px;
+            background: #0d6c63;
+            color: #fff;
+            border: 0;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            font-size: 0.82rem;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 100;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.4);
+        }
+        .modal-content {
+            background: #fff;
+            margin: 8% auto;
+            padding: 20px;
+            border: 1px solid #dbe4de;
+            border-radius: 14px;
+            width: 90%;
+            max-width: 400px;
+        }
+        .modal-header { font-weight: 700; margin-bottom: 12px; }
+        .modal-body { margin-bottom: 16px; }
+        .modal-body select { width: 100%; padding: 8px; border: 1px solid #d2dbd5; border-radius: 8px; }
+        .modal-footer { display: flex; gap: 8px; justify-content: flex-end; }
+        .modal-footer button { padding: 8px 14px; border: 0; border-radius: 8px; cursor: pointer; font-weight: 600; }
+        .btn-submit { background: #0d6c63; color: #fff; }
+        .btn-cancel { background: #aaa; color: #fff; }
         @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
     </style>
 </head>
@@ -102,7 +156,14 @@
 
     <% if (branchError != null) { %>
         <div class="err"><%= branchError %></div>
-    <% } else if (stat != null) { %>
+    <% } %>
+    <% if (branchErrorMsg != null) { %>
+        <div class="err"><%= branchErrorMsg %></div>
+    <% } %>
+    <% if (branchSuccess != null) { %>
+        <div class="ok"><%= branchSuccess %></div>
+    <% } %>
+    <% if (stat != null) { %>
         <div class="grid">
             <div class="card"><div class="k">Chi nhánh</div><div class="v"><%= stat.getBranchName() %></div></div>
             <div class="card"><div class="k">Đơn hàng</div><div class="v"><%= stat.getOrderCount() %></div></div>
@@ -125,11 +186,13 @@
                 <th>Tạm tính</th>
                 <th>Giảm giá</th>
                 <th>Tổng thanh toán</th>
+                <th>Trạng thái</th>
+                <th>Hành động</th>
             </tr>
             </thead>
             <tbody>
             <% if (orders.isEmpty()) { %>
-                <tr><td colspan="7">Chưa có đơn hàng.</td></tr>
+                <tr><td colspan="9">Chưa có đơn hàng.</td></tr>
             <% } else { %>
                 <% for (OrderStore.Order order : orders) { %>
                     <%
@@ -137,6 +200,9 @@
                         if (orderTier.isEmpty() || "STANDARD".equalsIgnoreCase(orderTier)) {
                             orderTier = "Vô hạng";
                         }
+                        String statusCode = order.getStatus() == null ? "CHO_XAC_NHAN" : order.getStatus().name();
+                        String statusLabel = statusCode.replace("_", " ");
+                        String statusClass = "status-" + statusCode.toLowerCase();
                     %>
                     <tr>
                         <td><%= order.getId() %></td>
@@ -146,12 +212,37 @@
                         <td><%= order.getSubtotal().toPlainString() %> VND</td>
                         <td><%= order.getDiscountAmount().toPlainString() %> VND</td>
                         <td><%= order.getTotal().toPlainString() %> VND</td>
+                        <td><span class="status-badge <%= statusClass %>"><%= statusLabel %></span></td>
+                        <td>
+                            <% if (order.getStatus() == OrderStore.OrderStatus.CHO_XAC_NHAN) { %>
+                                <form action="<%= request.getContextPath() %>/branch/dashboard" method="post" style="margin:0;">
+                                    <input type="hidden" name="orderId" value="<%= order.getId() %>">
+                                    <input type="hidden" name="action" value="confirm">
+                                    <button class="action-btn" type="submit">Xác nhận đơn</button>
+                                </form>
+                            <% } else if (order.getStatus() == OrderStore.OrderStatus.DA_XAC_NHAN) { %>
+                                <form action="<%= request.getContextPath() %>/branch/dashboard" method="post" style="margin:0;">
+                                    <input type="hidden" name="orderId" value="<%= order.getId() %>">
+                                    <input type="hidden" name="action" value="ship">
+                                    <button class="action-btn" type="submit">Đã vận chuyển</button>
+                                </form>
+                            <% } else if (order.getStatus() == OrderStore.OrderStatus.DANG_GIAO) { %>
+                                <form action="<%= request.getContextPath() %>/branch/dashboard" method="post" style="margin:0;">
+                                    <input type="hidden" name="orderId" value="<%= order.getId() %>">
+                                    <input type="hidden" name="action" value="deliver">
+                                    <button class="action-btn" type="submit">Đã giao thành công</button>
+                                </form>
+                            <% } else { %>
+                                -
+                            <% } %>
+                        </td>
                     </tr>
                 <% } %>
             <% } %>
             </tbody>
         </table>
     <% } %>
+</div>
 </div>
 </body>
 </html>

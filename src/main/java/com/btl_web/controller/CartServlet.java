@@ -93,6 +93,9 @@ public class CartServlet extends HttpServlet {
         if ("/cart/checkout".equals(path)) {
             try {
                 checkout(request, response);
+            } catch (IllegalArgumentException ex) {
+                request.getSession().setAttribute("shopError", ex.getMessage());
+                response.sendRedirect(request.getContextPath() + "/cart");
             } catch (SQLException ex) {
                 System.getLogger(CartServlet.class.getName()).log(
                         System.Logger.Level.ERROR,
@@ -110,12 +113,18 @@ public class CartServlet extends HttpServlet {
             throws IOException, SQLException {
         User currentUser = (User) request.getSession().getAttribute("currentUser");
         String productId = normalize(request.getParameter("productId"));
+        String branch = normalize(request.getParameter("branch"));
         int quantity = parsePositiveInt(request.getParameter("quantity"));
 
         if (quantity <= 0 || productDAO.findById(getServletContext(), productId) == null) {
             request.getSession().setAttribute("shopError", "Không thể thêm sản phẩm vào giỏ.");
             response.sendRedirect(request.getContextPath() + "/shop");
             return;
+        }
+
+        // Lưu branch được chọn vào session
+        if (!branch.isEmpty()) {
+            request.getSession().setAttribute("selectedBranchId", branch);
         }
 
         CartStore.addItem(getServletContext(), currentUser.getUsername(), productId, quantity);
@@ -194,8 +203,22 @@ public class CartServlet extends HttpServlet {
         BigDecimal subtotal = totalForLines(lines);
         BigDecimal discountRate = latestUser.getMembershipDiscountRate();
         String memberTier = latestUser.getMembershipTier();
+        HttpSession session = request.getSession();
+        String branchId = (String) session.getAttribute("selectedBranchId");
+        try {
+            OrderStoreDAO.createOrder(getServletContext(), latestUser, branchId, lines, subtotal, discountRate, memberTier);
+        } catch (IllegalArgumentException ex) {
+            session.setAttribute("shopError", ex.getMessage());
+            response.sendRedirect(request.getContextPath() + "/cart");
+            return;
+        }
 
-        OrderStoreDAO.createOrder(getServletContext(), latestUser, lines, subtotal, discountRate, memberTier);
+        // Cập nhật hạng thành viên trong DB và tải lại thông tin người dùng (nếu đạt ngưỡng)
+        com.btl_web.dao.UserDAO.refreshMembership(getServletContext(), currentUser.getUsername());
+        User refreshed = userDAO.findByUsername(getServletContext(), currentUser.getUsername());
+        if (refreshed != null) {
+            request.getSession().setAttribute("currentUser", refreshed);
+        }
 
         CartStore.removeItems(getServletContext(), currentUser.getUsername(), new ArrayList<>(selectedItems.keySet()));
 

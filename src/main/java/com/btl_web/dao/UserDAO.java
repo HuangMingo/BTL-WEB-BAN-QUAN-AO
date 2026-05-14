@@ -216,6 +216,39 @@ public final class UserDAO {
         return user != null && user.isBranchOwner();
     }
 
+    /**
+     * Recalculate 6-month spending and persist spending, membership tier, and discount rate to users table.
+     */
+    public static void refreshMembership(ServletContext context, String username) {
+        // Tính tổng chi tiêu 6 tháng gần nhất và lưu lại để dashboard/report truy vấn nhanh.
+        String selectSql = "SELECT COALESCE(SUM(total),0) FROM orders WHERE username = ? "
+            + "AND created_at >= NOW() - INTERVAL '6 months' AND status = 'DA_GIAO'";
+        String updateSql = "UPDATE users "
+                + "SET spending_last_6_months = ?, membership_tier = ?, membership_discount_rate = ?"
+            + " WHERE username = ?";
+        try (Connection connection = DbSupport.getConnection();
+             PreparedStatement sel = connection.prepareStatement(selectSql)) {
+            sel.setString(1, username);
+            try (ResultSet rs = sel.executeQuery()) {
+                BigDecimal spending = BigDecimal.ZERO;
+                if (rs.next()) {
+                    spending = rs.getBigDecimal(1) == null ? BigDecimal.ZERO : rs.getBigDecimal(1);
+                }
+                String tier = membershipTierFor(spending);
+                BigDecimal rate = discountRateForTier(tier);
+                try (PreparedStatement upd = connection.prepareStatement(updateSql)) {
+                    upd.setBigDecimal(1, spending);
+                    upd.setString(2, tier);
+                    upd.setBigDecimal(3, rate);
+                    upd.setString(4, username);
+                    upd.executeUpdate();
+                }
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Không thể cập nhật hạng thành viên.", e);
+        }
+    }
+
     public static OperationResult createBranchOwnerAccount(
             ServletContext context,
             String branchId,

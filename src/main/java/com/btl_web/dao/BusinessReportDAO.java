@@ -18,7 +18,7 @@ public final class BusinessReportDAO {
 
     public static CompanySummary companySummary(ServletContext context) {
         String sql = "SELECT "
-                + "COALESCE((SELECT SUM(total) FROM orders WHERE status NOT IN ('DA_HUY', 'DA_TRA_HANG')), 0) AS total_revenue, "
+                + "COALESCE((SELECT SUM(total) FROM orders WHERE status = 'DA_GIAO'), 0) AS total_revenue, "
                 + "COALESCE((SELECT SUM(stock_quantity) FROM shop_product), 0) AS total_inventory, "
                 + "COALESCE((SELECT COUNT(*) FROM shop_product), 0) AS total_products";
 
@@ -47,7 +47,7 @@ public final class BusinessReportDAO {
                 + "LEFT JOIN ( "
                 + "  SELECT branch_id, COUNT(*) AS order_count, COALESCE(SUM(total), 0) AS revenue "
                 + "  FROM orders "
-                + "  WHERE status NOT IN ('DA_HUY', 'DA_TRA_HANG') "
+                + "  WHERE status = 'DA_GIAO' "
                 + "  GROUP BY branch_id "
                 + ") o ON o.branch_id = b.branch_id "
                 + "LEFT JOIN ( "
@@ -77,7 +77,7 @@ public final class BusinessReportDAO {
             throw new IllegalStateException("Không thể tải thống kê chi nhánh.", e);
         }
     }
-
+    // Lấy thống kê chi nhánh của chủ chi nhánh đang đăng nhập
     public static BranchStat branchStatByOwner(ServletContext context, String ownerUsername) {
         String sql = "SELECT b.branch_id, b.branch_name, b.branch_address, b.owner_username, "
                 + "COALESCE(o.order_count, 0) AS order_count, "
@@ -88,7 +88,7 @@ public final class BusinessReportDAO {
                 + "LEFT JOIN ( "
                 + "  SELECT branch_id, COUNT(*) AS order_count, COALESCE(SUM(total), 0) AS revenue "
                 + "  FROM orders "
-                + "  WHERE status NOT IN ('DA_HUY', 'DA_TRA_HANG') "
+                + "  WHERE status = 'DA_GIAO' "
                 + "  GROUP BY branch_id "
                 + ") o ON o.branch_id = b.branch_id "
                 + "LEFT JOIN ( "

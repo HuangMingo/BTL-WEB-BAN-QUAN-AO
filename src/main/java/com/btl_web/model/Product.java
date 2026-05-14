@@ -19,7 +19,11 @@ public class Product {
     private String color;
     private BigDecimal price;
     private String image;
+    private String branchId;
     public Product(String id, String name, String group, String segment, String size, String color, BigDecimal price, String image) {
+        this(id, name, group, segment, size, color, price, image, null);
+    }
+    public Product(String id, String name, String group, String segment, String size, String color, BigDecimal price, String image, String branchId) {
         this.id = id;
         this.name = name;
         this.group = group;
@@ -28,6 +32,7 @@ public class Product {
         this.color = color;
         this.price = price;
         this.image = image;
+        this.branchId = branchId;
     }
 
     public void setImage(String image) {
@@ -93,5 +98,12 @@ public class Product {
     public void setPrice(BigDecimal price) {
         this.price = price;
     }
-    
+
+    public String getBranchId() {
+        return branchId;
+    }
+
+    public void setBranchId(String branchId) {
+        this.branchId = branchId;
+    }
 }

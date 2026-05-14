@@ -299,9 +299,7 @@
 </head>
 <body>
 <div class="topbar">
-    <div class="links">
-        <a class="link-btn primary" href="<%= request.getContextPath() %>/admin-contact">Liên hệ admin</a>
-    </div>
+   
     <div class="logo">Linen Lab | Trang cá nhân</div>
     <div class="links">
         <% if (currentUser.isCompanyOwner()) { %>
